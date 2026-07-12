@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import './App.css';
-
-const API_BASE = '/api/todos';
+import * as store from './storage';
 
 function App() {
   const [todos, setTodos] = useState([]);
@@ -9,56 +8,27 @@ function App() {
   const [filter, setFilter] = useState('all'); // all | active | completed
   const [editingId, setEditingId] = useState(null);
   const [editingTitle, setEditingTitle] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
 
   useEffect(() => {
-    fetchTodos();
+    setTodos(store.getTodos());
   }, []);
 
-  async function fetchTodos() {
-    try {
-      setLoading(true);
-      const res = await fetch(API_BASE);
-      if (!res.ok) throw new Error('failed to load todos');
-      setTodos(await res.json());
-      setError(null);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function addTodo(e) {
+  function addTodo(e) {
     e.preventDefault();
     const title = newTitle.trim();
     if (!title) return;
-    const res = await fetch(API_BASE, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title }),
-    });
-    if (!res.ok) return;
-    const todo = await res.json();
+    const todo = store.addTodo(title);
     setTodos((prev) => [todo, ...prev]);
     setNewTitle('');
   }
 
-  async function toggleTodo(todo) {
-    const res = await fetch(`${API_BASE}/${todo.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ completed: !todo.completed }),
-    });
-    if (!res.ok) return;
-    const updated = await res.json();
+  function toggleTodo(todo) {
+    const updated = store.updateTodo(todo.id, { completed: !todo.completed });
     setTodos((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
   }
 
-  async function deleteTodo(id) {
-    const res = await fetch(`${API_BASE}/${id}`, { method: 'DELETE' });
-    if (!res.ok && res.status !== 204) return;
+  function deleteTodo(id) {
+    store.deleteTodo(id);
     setTodos((prev) => prev.filter((t) => t.id !== id));
   }
 
@@ -72,19 +42,10 @@ function App() {
     setEditingTitle('');
   }
 
-  async function saveEdit(id) {
+  function saveEdit(id) {
     const title = editingTitle.trim();
-    if (!title) {
-      cancelEdit();
-      return;
-    }
-    const res = await fetch(`${API_BASE}/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title }),
-    });
-    if (res.ok) {
-      const updated = await res.json();
+    if (title) {
+      const updated = store.updateTodo(id, { title });
       setTodos((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
     }
     cancelEdit();
@@ -113,62 +74,55 @@ function App() {
         <button type="submit">追加</button>
       </form>
 
-      {error && <p className="error">エラー: {error}</p>}
-      {loading ? (
-        <p className="loading">読み込み中...</p>
-      ) : (
-        <>
-          <div className="filters">
-            {['all', 'active', 'completed'].map((f) => (
-              <button
-                key={f}
-                className={filter === f ? 'filter-btn active' : 'filter-btn'}
-                onClick={() => setFilter(f)}
-              >
-                {f === 'all' ? 'すべて' : f === 'active' ? '未完了' : '完了済み'}
-              </button>
-            ))}
-          </div>
+      <div className="filters">
+        {['all', 'active', 'completed'].map((f) => (
+          <button
+            key={f}
+            className={filter === f ? 'filter-btn active' : 'filter-btn'}
+            onClick={() => setFilter(f)}
+          >
+            {f === 'all' ? 'すべて' : f === 'active' ? '未完了' : '完了済み'}
+          </button>
+        ))}
+      </div>
 
-          <ul className="todo-list">
-            {filteredTodos.length === 0 && (
-              <li className="empty">タスクがありません</li>
+      <ul className="todo-list">
+        {filteredTodos.length === 0 && (
+          <li className="empty">タスクがありません</li>
+        )}
+        {filteredTodos.map((todo) => (
+          <li key={todo.id} className={todo.completed ? 'completed' : ''}>
+            <input
+              type="checkbox"
+              checked={!!todo.completed}
+              onChange={() => toggleTodo(todo)}
+            />
+            {editingId === todo.id ? (
+              <input
+                type="text"
+                className="edit-input"
+                value={editingTitle}
+                autoFocus
+                onChange={(e) => setEditingTitle(e.target.value)}
+                onBlur={() => saveEdit(todo.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') saveEdit(todo.id);
+                  if (e.key === 'Escape') cancelEdit();
+                }}
+              />
+            ) : (
+              <span className="title" onDoubleClick={() => startEdit(todo)}>
+                {todo.title}
+              </span>
             )}
-            {filteredTodos.map((todo) => (
-              <li key={todo.id} className={todo.completed ? 'completed' : ''}>
-                <input
-                  type="checkbox"
-                  checked={!!todo.completed}
-                  onChange={() => toggleTodo(todo)}
-                />
-                {editingId === todo.id ? (
-                  <input
-                    type="text"
-                    className="edit-input"
-                    value={editingTitle}
-                    autoFocus
-                    onChange={(e) => setEditingTitle(e.target.value)}
-                    onBlur={() => saveEdit(todo.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') saveEdit(todo.id);
-                      if (e.key === 'Escape') cancelEdit();
-                    }}
-                  />
-                ) : (
-                  <span className="title" onDoubleClick={() => startEdit(todo)}>
-                    {todo.title}
-                  </span>
-                )}
-                <button className="delete-btn" onClick={() => deleteTodo(todo.id)}>
-                  削除
-                </button>
-              </li>
-            ))}
-          </ul>
+            <button className="delete-btn" onClick={() => deleteTodo(todo.id)}>
+              削除
+            </button>
+          </li>
+        ))}
+      </ul>
 
-          <p className="count">残り {activeCount} 件</p>
-        </>
-      )}
+      <p className="count">残り {activeCount} 件</p>
     </div>
   );
 }

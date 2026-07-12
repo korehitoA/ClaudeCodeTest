@@ -3,11 +3,9 @@ import react from '@vitejs/plugin-react'
 
 // https://vite.dev/config/
 export default defineConfig({
+  base: process.env.GH_PAGES ? '/ClaudeCodeTest/' : '/',
   plugins: [react()],
   server: {
     host: true,
-    proxy: {
-      '/api': 'http://localhost:3001',
-    },
   },
 })
