@@ -63,6 +63,13 @@ ai-chat/
 - ユーザー認証は行わない（匿名利用）。
 - 会話履歴・メッセージはMongoDBに保存し、後から参照できるようにする。
 
+### 4.3 画像添付（マルチモーダル入力）
+- メッセージ送信時に画像を添付できる（ファイル選択 / ドラッグ&ドロップ）。
+- 添付画像はJSONボディにdata URL（base64）として含め、`/api/chat` に送信する。
+- 画像はMastra Agent経由でClaudeのマルチモーダル入力（image content block）としてそのまま渡す。
+- 上限: 最大4枚 / 1枚あたり5MB / 形式は jpeg・png・webp・gif のみ。上限を超える場合はAPI側・UI側の両方でバリデーションエラーを返す。
+- 画像本体はDBに保存しない（後述のデータモデル参照）。そのためAgentへ渡せるのは送信時点の画像のみで、過去のやり取りの画像を会話履歴から再送することはできない（既知の制約）。
+
 ## 5. データモデル（Prisma / MongoDB 想定）
 
 ```prisma
@@ -80,7 +87,23 @@ model Message {
   conversation   Conversation @relation(fields: [conversationId], references: [id])
   role           String       // "user" | "assistant"
   content        String
+  attachments    Attachment[]
   createdAt      DateTime     @default(now())
+}
+
+// 画像本体（バイナリ/base64）は保存せず、メタ情報のみ保持する。
+// 保存先を DB直接 / 外部ストレージ のどちらにするかは未確定事項だったが、
+// MVPでは「リクエストごとにbase64でClaude APIへ直接渡し、DBにはメタ情報のみ保存する」方式を採用した
+// （外部ストレージの導入・運用コストを避けるための初期判断。将来、会話履歴に画像を再表示する要件が
+// 出てきた場合は、外部ストレージ + URL参照方式への移行を検討する）。
+model Attachment {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  messageId String   @db.ObjectId
+  message   Message  @relation(fields: [messageId], references: [id])
+  fileName  String?
+  mimeType  String
+  sizeBytes Int
+  createdAt DateTime @default(now())
 }
 ```
 
@@ -88,7 +111,7 @@ model Message {
 
 | メソッド | パス | 説明 |
 |---|---|---|
-| POST | `/api/chat` | メッセージを送信し、Claudeの応答をストリーミングで返す。リクエストに`conversationId`が無ければ新規会話を作成する |
+| POST | `/api/chat` | メッセージ（+任意で画像添付。data URL配列）を送信し、Claudeの応答をストリーミングで返す。リクエストに`conversationId`が無ければ新規会話を作成する。会話IDはレスポンスヘッダ`X-Conversation-Id`で返す |
 | GET | `/api/conversations/:id` | 指定した会話のメッセージ履歴を取得する |
 
 ## 7. 環境変数
