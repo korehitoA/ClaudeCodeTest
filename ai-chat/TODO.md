@@ -14,52 +14,54 @@ CLAUDE.md の仕様に基づく実行計画。上から順に進める想定（�
 
 ## Phase 1: Prisma / MongoDB セットアップ
 
-- [ ] `npx prisma init` で `prisma/schema.prisma` を作成し、datasourceを `mongodb` に設定
-- [ ] CLAUDE.md記載の `Conversation` / `Message` モデルを `schema.prisma` に定義
-- [ ] MongoDB接続先を用意（ローカルDocker or MongoDB Atlas 無料枠）し、`.env` の `DATABASE_URL` を設定
-- [ ] `npx prisma generate` でPrisma Clientを生成
-- [ ] `npx prisma db push` でMongoDBにスキーマを反映
-- [ ] `src/lib/prisma.ts` にPrismaClientのシングルトンを実装（Next.js Hot Reload対策込み）
+- [x] `prisma/schema.prisma` を作成し、datasourceを `mongodb` に設定
+- [x] CLAUDE.md記載の `Conversation` / `Message` モデルを `schema.prisma` に定義（画像添付対応のため `Attachment` モデルも追加）
+- [ ] MongoDB接続先を用意（ローカルDocker or MongoDB Atlas 無料枠）し、`.env` の `DATABASE_URL` を設定 — 実行環境の制約上、実際のDB用意は未実施。利用者側で用意し `.env.example` を参考に設定してください
+- [ ] `npx prisma generate` でPrisma Clientを生成 — `npm install` がサンドボックス環境で実行できず未検証
+- [ ] `npx prisma db push` でMongoDBにスキーマを反映 — 上記と同様、DB接続後に実施してください
+- [x] `src/lib/prisma.ts` にPrismaClientのシングルトンを実装（Next.js Hot Reload対策込み）
 
 ## Phase 2: Mastra Agent（Claude連携）
 
-- [ ] `src/server/mastra/agent.ts` に会話用Agentを1つ定義
-- [ ] AnthropicモデルID を最新推奨モデル（`claude-sonnet-5`）に設定
-- [ ] `ANTHROPIC_API_KEY` を環境変数から読み込む設定を実装
-- [ ] Tools/Memory機能は実装しない（現時点ではスコープ外であることをコード上も明確にする）
-- [ ] 単体でAgentが応答を返せるか簡単な動作確認（スクリプト or テストで疎通確認）
+- [x] `src/server/mastra/agent.ts` に会話用Agentを1つ定義
+- [x] AnthropicモデルID を最新推奨モデル（`claude-sonnet-5`）に設定
+- [x] `ANTHROPIC_API_KEY` を環境変数から読み込む設定を実装（Mastraのモデルルーター形式のため追加コード不要）
+- [x] Tools/Memory機能は実装しない（現時点ではスコープ外であることをコード上も明確にする）
+- [ ] 単体でAgentが応答を返せるか簡単な動作確認 — APIキー/DB未設定・`npm install`不可のため未実施
 
 ## Phase 3: Hono APIルーティング
 
-- [ ] `src/app/api/[[...route]]/route.ts` を作成し、Honoアプリをマウント
-- [ ] `src/server/hono/app.ts` にHonoのルーティング定義を実装
-- [ ] `POST /api/chat` を実装
-  - [ ] リクエストボディから `conversationId`（任意）とメッセージ本文を受け取る
-  - [ ] `conversationId` が無ければ新規 `Conversation` をPrisma経由で作成
-  - [ ] ユーザーメッセージを `Message` として保存（role: "user"）
-  - [ ] Mastra Agentを呼び出し、Claudeの応答をストリーミングで返す（SSE or ReadableStream）
-  - [ ] ストリーミング完了後、アシスタントの応答を `Message` として保存（role: "assistant"）
-- [ ] `GET /api/conversations/:id` を実装
-  - [ ] 指定した会話のメッセージ履歴をPrisma経由で取得し返す
-- [ ] エラーハンドリング（不正な `conversationId`、Anthropic API呼び出し失敗時など）
+- [x] `src/app/api/[[...route]]/route.ts` を作成し、Honoアプリをマウント
+- [x] `src/server/hono/app.ts` にHonoのルーティング定義を実装
+- [x] `POST /api/chat` を実装
+  - [x] リクエストボディから `conversationId`（任意）とメッセージ本文・画像添付（`attachments`）を受け取る
+  - [x] `conversationId` が無ければ新規 `Conversation` をPrisma経由で作成
+  - [x] ユーザーメッセージを `Message`（+`Attachment`）として保存（role: "user"）
+  - [x] Mastra Agentを呼び出し、Claudeの応答をストリーミングで返す（`hono/streaming` の `streamText`）
+  - [x] ストリーミング完了後、アシスタントの応答を `Message` として保存（role: "assistant"）
+- [x] `GET /api/conversations/:id` を実装
+  - [x] 指定した会話のメッセージ履歴（添付メタ情報含む）をPrisma経由で取得し返す
+- [x] エラーハンドリング（不正な `conversationId`、画像バリデーションエラーなど）
+- [x] 画像添付: サイズ・枚数・形式のバリデーション（`src/lib/attachments.ts`、最大4枚/5MB/jpeg,png,webp,gif）
 
 ## Phase 4: フロントエンド（チャットUI）
 
-- [ ] `src/components/Chat*.tsx` にチャットUIコンポーネントを実装
-  - [ ] メッセージ入力欄
-  - [ ] メッセージ表示エリア（ユーザー/アシスタントの吹き出し等、最小構成）
-  - [ ] 送信ボタン / Enter送信
-- [ ] `src/app/page.tsx` でチャットUIをレンダリング
-- [ ] `/api/chat` へのリクエスト送信とストリーミングレスポンスの逐次表示を実装
-- [ ] ページを開いた際の会話継続方針を決定・実装（新規会話 or 直近の会話継続）
-- [ ] Tailwind CSSで最低限のスタイリング（Markdown描画等は初期スコープ外のため未実装のままにする）
+- [x] `src/components/ChatWindow.tsx` にチャットUIコンポーネントを実装
+  - [x] メッセージ入力欄
+  - [x] メッセージ表示エリア（ユーザー/アシスタントの吹き出し等、最小構成）
+  - [x] 送信ボタン / Enter送信
+- [x] `src/app/page.tsx` でチャットUIをレンダリング
+- [x] `/api/chat` へのリクエスト送信とストリーミングレスポンスの逐次表示を実装
+- [x] ページを開いた際の会話継続方針を決定・実装（MVPでは常に新規会話。再訪時の会話継続はスコープ外として今後の課題）
+- [x] Tailwind CSSで最低限のスタイリング（Markdown描画等は初期スコープ外のため未実装のままにする）
+- [x] 画像添付UI（ファイル選択ボタン + ドラッグ&ドロップ）、プレビュー表示・削除、クライアント側バリデーション
 
 ## Phase 5: 動作確認
 
-- [ ] `npm run dev` でローカル起動し、メッセージ送信〜ストリーミング応答〜DB保存までの一連の流れを確認
-- [ ] MongoDBに `Conversation` / `Message` が正しく保存されているか確認
+- [ ] `npm run dev` でローカル起動し、メッセージ送信〜ストリーミング応答〜DB保存までの一連の流れを確認 — サンドボックス環境で `npm install` が実行できず未実施。ローカル/CI環境での確認をお願いします
+- [ ] MongoDBに `Conversation` / `Message` / `Attachment` が正しく保存されているか確認
 - [ ] `GET /api/conversations/:id` で履歴が正しく取得できるか確認
-- [ ] `npm run lint` を実行しエラーがないことを確認
+- [ ] `npm run lint` を実行しエラーがないことを確認 — 同上の理由で未実施
 
 ## Phase 6: デプロイ（Google Cloud Run）
 

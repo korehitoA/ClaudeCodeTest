@@ -1,0 +1,38 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model Conversation {
+  id        String    @id @default(auto()) @map("_id") @db.ObjectId
+  title     String?
+  messages  Message[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Message {
+  id             String       @id @default(auto()) @map("_id") @db.ObjectId
+  conversationId String       @db.ObjectId
+  conversation   Conversation @relation(fields: [conversationId], references: [id])
+  role           String // "user" | "assistant"
+  content        String
+  attachments    Attachment[]
+  createdAt      DateTime     @default(now())
+}
+
+// 画像本体は保存せず、リクエスト時にbase64でClaude APIへ直接渡すMVP方式のため、
+// ここにはメタ情報のみを保持する（過去メッセージの画像はClaudeへ再送されない）。
+model Attachment {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  messageId String   @db.ObjectId
+  message   Message  @relation(fields: [messageId], references: [id])
+  fileName  String?
+  mimeType  String
+  sizeBytes Int
+  createdAt DateTime @default(now())
+}
