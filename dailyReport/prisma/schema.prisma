@@ -1,0 +1,98 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  sales
+  manager
+  admin
+}
+
+// 社員マスタ兼営業マスタ。managerId で自己参照し、上司・部下関係を表現する（要件定義書 5章）。
+model Employee {
+  id           Int      @id @default(autoincrement()) @map("employee_id")
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  department   String?
+  role         Role
+  managerId    Int?     @map("manager_id")
+  manager      Employee?  @relation("EmployeeManager", fields: [managerId], references: [id])
+  subordinates Employee[] @relation("EmployeeManager")
+
+  reports  DailyReport[] @relation("ReportAuthor")
+  comments Comment[]     @relation("CommentAuthor")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("employees")
+}
+
+model Customer {
+  id             Int      @id @default(autoincrement()) @map("customer_id")
+  name           String
+  address        String?
+  phone          String?
+  contactPerson  String?  @map("contact_person")
+
+  visitRecords VisitRecord[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("customers")
+}
+
+// 日報ヘッダ。(employeeId, reportDate) の一意制約で「1営業担当者につき1日1件」を担保する。
+model DailyReport {
+  id         Int      @id @default(autoincrement()) @map("report_id")
+  employeeId Int      @map("employee_id")
+  employee   Employee @relation("ReportAuthor", fields: [employeeId], references: [id])
+  reportDate DateTime @map("report_date") @db.Date
+  problem    String?  @db.Text
+  plan       String?  @db.Text
+
+  visitRecords VisitRecord[]
+  comments     Comment[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([employeeId, reportDate])
+  @@map("daily_reports")
+}
+
+// 日報1件に対する訪問記録の明細（複数行）。
+model VisitRecord {
+  id            Int         @id @default(autoincrement()) @map("visit_id")
+  reportId      Int         @map("report_id")
+  report        DailyReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  customerId    Int         @map("customer_id")
+  customer      Customer    @relation(fields: [customerId], references: [id])
+  visitContent  String      @map("visit_content") @db.Text
+  visitOrder    Int         @map("visit_order")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("visit_records")
+}
+
+// 日報に対するコメント（1対多）。誰が（commenterId）コメントしたかを記録する。
+model Comment {
+  id             Int         @id @default(autoincrement()) @map("comment_id")
+  reportId       Int         @map("report_id")
+  report         DailyReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  commenterId    Int         @map("commenter_id")
+  commenter      Employee    @relation("CommentAuthor", fields: [commenterId], references: [id])
+  commentContent String      @map("comment_content") @db.Text
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("comments")
+}
