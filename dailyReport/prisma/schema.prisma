@@ -24,6 +24,8 @@ model Employee {
   managerId    Int?     @map("manager_id")
   manager      Employee?  @relation("EmployeeManager", fields: [managerId], references: [id])
   subordinates Employee[] @relation("EmployeeManager")
+  // 社員削除（退職）は論理削除とする（Issue #3 で決定）。物理削除は行わない。
+  isActive     Boolean  @default(true) @map("is_active")
 
   reports  DailyReport[] @relation("ReportAuthor")
   comments Comment[]     @relation("CommentAuthor")

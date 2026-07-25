@@ -113,7 +113,7 @@ Authorization: Bearer {token}
 | 6 | GET | /reports/{report_id} | 日報詳細取得 | sales, manager |
 | 7 | PUT | /reports/{report_id} | 日報更新 | sales |
 | 8 | DELETE | /reports/{report_id} | 日報削除 | sales |
-| 9 | GET | /reports/subordinates | 部下の日報一覧取得 | manager |
+| 9 | GET | /reports/subordinates | 部下の日報一覧取得 | manager, admin |
 | 10 | GET | /reports/{report_id}/comments | コメント一覧取得 | sales, manager |
 | 11 | POST | /reports/{report_id}/comments | コメント投稿 | manager |
 | 12 | GET | /customers | 顧客一覧取得 | 全ロール（検索用途含む） |
@@ -273,9 +273,10 @@ Authorization: Bearer {token}
 
 **バリデーション**
 - `report_date` は必須。ログインユーザーで同一日付の日報が既に存在する場合は 409 エラー
-- `visit_records` は1件以上必須
+- `visit_records` は1件以上、20件以下（Issue #3 で決定）
 - `visit_records[].customer_id` は顧客マスタに存在すること
-- `visit_records[].visit_content` は必須
+- `visit_records[].visit_content` は必須、1000文字以内（Issue #3 で決定）
+- `problem` / `plan` はそれぞれ2000文字以内（Issue #3 で決定）
 
 **レスポンス（201）**
 
@@ -434,13 +435,13 @@ Authorization: Bearer {token}
 
 **概要**：上長が、自分の部下（配下）が作成した日報を一覧取得する（SC-020用）。
 
-**権限**：manager
+**権限**：manager（自分の直属の部下のみ）, admin（Issue #3 で決定：全社員の日報を横断的に閲覧可能。`employee_id` 未指定時は全社員が対象）
 
 **クエリパラメータ**
 
 | パラメータ | 型 | 必須 | 説明 |
 |---|---|---|---|
-| employee_id | integer | - | 対象の部下で絞り込み。未指定時は配下全員 |
+| employee_id | integer | - | 対象の部下で絞り込み。未指定時は manager は自分の配下全員、admin は全社員 |
 | date_from | string(date) | - | 対象日の範囲検索（開始） |
 | date_to | string(date) | - | 対象日の範囲検索（終了） |
 | uncommented_only | boolean | - | 自分が未コメントの日報のみに絞り込み |
@@ -506,7 +507,7 @@ Authorization: Bearer {token}
 ```
 
 **バリデーション**
-- `comment_content` は必須、1文字以上
+- `comment_content` は必須、1文字以上1000文字以内（Issue #3 で決定）
 
 **レスポンス（201）**
 
@@ -770,7 +771,7 @@ Authorization: Bearer {token}
 
 ### 3.21 DELETE /employees/{employee_id}
 
-**概要**：社員を削除する。
+**概要**：社員を削除する。物理削除ではなく**論理削除（退職者フラグ）**とする（Issue #3 で決定）。対象社員の `is_active` を `false` にするのみで、レコード自体・作成済みの日報・部下からの `manager_id` 参照はすべて保持される。ログイン（認証）は以降不可にする。
 
 **権限**：admin
 
@@ -780,15 +781,16 @@ Authorization: Bearer {token}
 
 | コード | ケース |
 |---|---|
-| 409 | 作成済みの日報が存在する、または部下が存在する（上司として設定されている）ため削除不可 |
 | 404 | employee_id が存在しない |
+
+**備考**：論理削除のため、作成済みの日報がある、または部下が存在する場合でも削除（無効化）を実行できる（物理削除前提だった旧仕様の409エラーは廃止）。
 
 ---
 
 ## 4. 未確定事項（要すり合わせ）
 
-- 一覧APIのページング方式（`page`/`per_page` 以外に、無限スクロール向けカーソル方式が必要か）
+- ~~一覧APIのページング方式（`page`/`per_page` 以外に、無限スクロール向けカーソル方式が必要か）~~ → 【決定・Issue #3】`page`/`per_page` 方式（1.4節参照）
 - パスワードの初期発行・リセットに関するAPI（招待メール送信など）の要否
-- 社員削除時、日報を残したまま論理削除（退職者フラグ）にする運用にするか
-- コメントの編集・削除APIの要否（現状は投稿のみ）
-- 添付ファイル（訪問記録への写真添付など）に対応する場合、別途アップロードAPIが必要
+- ~~社員削除時、日報を残したまま論理削除（退職者フラグ）にする運用にするか~~ → 【決定・Issue #3】論理削除とする（3.21節参照）
+- ~~コメントの編集・削除APIの要否（現状は投稿のみ）~~ → 【決定・Issue #3】設けない（投稿のみ）
+- ~~添付ファイル（訪問記録への写真添付など）に対応する場合、別途アップロードAPIが必要~~ → 【決定・Issue #3】今回のスコープでは対応しない
