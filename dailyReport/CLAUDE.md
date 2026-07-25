@@ -17,8 +17,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `docs/営業日報システム_API仕様書.md` — エンドポイント一覧・リクエスト/レスポンス形式・エラーコード
 - `docs/営業日報システム_テスト仕様書.md` — テストケース（TC-xxx）。実装時にどう振る舞うべきかの具体例として参照する
 
-各仕様書末尾に「未確定事項」がある（承認フロー、添付ファイル、ページング方式、権限マトリクスの一部など）。
-これらに関わる実装をする前に、仕様が固まっているか確認する。
+各仕様書末尾の「未確定事項」のうち、承認フロー・顧客担当割り当て・添付ファイル・ページング方式・社員削除方式（論理削除）・
+コメント編集/削除API・文字数上限・manager配下判定範囲（直属のみ）・admin の `GET /reports/subordinates` 許可は Issue #3 で決定済み
+（各docsファイルの該当箇所を参照）。それ以外の未確定事項（配下でない社員指定時の挙動、既読/通知UI等）に関わる実装をする前は、
+仕様が固まっているか確認する。
 
 ## 技術スタック
 
@@ -44,11 +46,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - データモデルは `prisma/schema.prisma` に要件定義書 5章のER図をそのまま反映する。特に以下の制約はDB側で担保する：
   - `DAILY_REPORT` は `(employee_id, report_date)` に一意制約（1日1件）
   - `EMPLOYEE.manager_id` は自己参照（上司・部下関係）
+  - `EMPLOYEE.is_active` は社員の論理削除フラグ（Issue #3 で決定。`DELETE /employees/{id}` は物理削除せず `is_active=false` にする）
 - `PUT /reports/{report_id}` の訪問記録（`visit_records`）は洗い替え方式（差分更新ではなく、リクエストに
   含まれない既存行は削除、`visit_id` を含まない行は新規追加）。API仕様書 3.7 節を参照。
 - 認可の基本方針：sales は自分が作成した日報のみ、manager は自分の配下（部下）の日報のみ操作可能。
-  「配下かどうか」の判定は `EMPLOYEE.manager_id` を辿って行う（直属のみか、階層全体かは要件定義書 4章の
-  仮置き事項なので実装前に確認）。
+  「配下かどうか」の判定は `EMPLOYEE.manager_id` が自分を直接指す**直属の部下のみ**を対象とする（階層全体の再帰判定は行わない。
+  Issue #3 で決定、要件定義書 4章参照）。admin は `GET /reports/subordinates` を全社員対象で呼び出せる（API仕様書 3.9節）。
 
 ## テスト方針
 
